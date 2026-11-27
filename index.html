@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>开盘看板日历</title>
+    <title>开盘日历and宏观数据</title>
     
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -154,8 +154,12 @@
         .tag-a { background-color: var(--tag-a-bg); color: white; }
         .tag-h { background-color: var(--tag-h-bg); color: white; }
         .tag-u { background-color: var(--tag-u-bg); color: white; }
-        .tag-half { background-color: var(--apple-orange); color: white; } 
+        .tag-half { background-color: #ec4899; color: white; } /* 半天开盘专属玫红色 */
+        .tag-half .info-icon { background: rgba(255,255,255,0.28); color: #fff; }
         .tag-closed { background-color: var(--tag-closed-bg); color: var(--tag-closed-text); }
+        @media (max-width: 600px) {
+            .market-tag.tag-half { font-size: 7px; letter-spacing: -0.7px; }
+        }
 
         /* 13F标记样式 - 修改为亮橙色 */
         .f13-badge {
@@ -578,7 +582,7 @@
     <div class="sync-info" id="sync-status">初始化中...</div>
     <div class="sync-info" id="official-data-date" style="margin-top: 4px;">官方数据范围: 分析中...</div>
     <div class="sync-info" id="predict-data-date" style="margin-top: 2px;">预估数据范围: 分析中...</div>
-    <div class="sync-info" style="margin-top: 8px;">橙色表示提前收盘 / 右上角橙圈为13F</div>
+    <div class="sync-info" style="margin-top: 8px;">玫红色表示半天开盘 / 右上角橙圈为13F</div>
     </div><!-- 结束 #view-calendar -->
 
     <!-- 视图 2：宏观经济追踪器 4.0 -->
@@ -686,13 +690,16 @@
             "2027-12-24": { type: 'HOLIDAY', reason: "Christmas (Observed)" }
         },
         hk: { 
+            "2026-02-16": { type: 'HALF', reason: "农历除夕半天开盘 (9:30-12:00)" },
             "2026-05-01": { type: 'HOLIDAY', reason: "劳动节" },
             "2026-06-19": { type: 'HOLIDAY', reason: "端午节" },
             "2026-07-01": { type: 'HOLIDAY', reason: "香港成立纪念日" },
-            "2026-12-24": { type: 'HALF', reason: "平安夜半日" },
+            "2026-12-24": { type: 'HALF', reason: "平安夜半天开盘 (9:30-12:00)" },
+            "2026-12-31": { type: 'HALF', reason: "公历除夕半天开盘 (9:30-12:00)" },
             // 2027 年港股标准补充
             "2027-01-01": { type: 'HOLIDAY', reason: "元旦" },
-            "2027-02-08": { type: 'HOLIDAY', reason: "农历年初三" }, "2027-02-09": { type: 'HOLIDAY', reason: "农历年初四" }, "2027-02-10": { type: 'HOLIDAY', reason: "农历年初五" },
+            "2027-02-05": { type: 'HALF', reason: "农历除夕半天开盘 (9:30-12:00)" },
+            "2027-02-08": { type: 'HOLIDAY', reason: "农历年初三" }, "2027-02-09": { type: 'HOLIDAY', reason: "农历年初四" },
             "2027-03-26": { type: 'HOLIDAY', reason: "耶稣受难节" },
             "2027-03-29": { type: 'HOLIDAY', reason: "复活节星期一" },
             "2027-04-05": { type: 'HOLIDAY', reason: "清明节" },
@@ -702,8 +709,9 @@
             "2027-09-16": { type: 'HOLIDAY', reason: "中秋节翌日" },
             "2027-10-01": { type: 'HOLIDAY', reason: "国庆日" },
             "2027-10-08": { type: 'HOLIDAY', reason: "重阳节" },
-            "2027-12-24": { type: 'HALF', reason: "平安夜半日" },
-            "2027-12-27": { type: 'HOLIDAY', reason: "圣诞节后第一个周日" }
+            "2027-12-24": { type: 'HALF', reason: "平安夜半天开盘 (9:30-12:00)" },
+            "2027-12-27": { type: 'HOLIDAY', reason: "圣诞节后第一个工作日" },
+            "2027-12-31": { type: 'HALF', reason: "公历除夕半天开盘 (9:30-12:00)" }
         }
     };
 
@@ -767,8 +775,8 @@
             Object.entries(BACKUP[m]).forEach(([d, obj]) => holidayMaps[m].set(d, { ...obj, source: 'backup' }));
         });
         try {
-            // 修复原代码 v28 与 v29 名字不一致导致读不到缓存的 Bug
-            const cached = localStorage.getItem('market_cache_v29') || localStorage.getItem('market_cache_v28');
+            // 升级为 v30，自动弃用旧的错误休市缓存
+            const cached = localStorage.getItem('market_cache_v30');
             if (cached) {
                 const r = JSON.parse(cached);
                 Object.keys(r).forEach(m => {
@@ -798,7 +806,21 @@
                         data.set(dateKey, { type: 'HOLIDAY', reason: summary, source: 'sync' });
                     }
                 } else {
-                    if (summary.toLowerCase().includes("early close") || summary.includes("半日")) {
+                    const sLower = summary.toLowerCase();
+                    // 全面识别各种半天开盘表述（包括 Open,9:30am-1:00pm、Early Close、Half-Day、半日等）
+                    const isHalfDay =
+                        sLower.includes("early close") ||
+                        sLower.includes("half day") ||
+                        sLower.includes("half-day") ||
+                        sLower.includes("(open") ||
+                        sLower.includes("open,") ||
+                        sLower.includes("evening off") ||
+                        sLower.includes("afternoon off") ||
+                        /\d{1,2}:\d{2}\s*(am|pm)/i.test(summary) ||
+                        summary.includes("半日") ||
+                        summary.includes("半天");
+
+                    if (isHalfDay) {
                         data.set(dateKey, { type: 'HALF', reason: summary, source: 'sync' });
                     } else {
                         data.set(dateKey, { type: 'HOLIDAY', reason: summary, source: 'sync' });
@@ -810,9 +832,8 @@
     }
 
     async function sync(forceSync = false) {
-        // 如果本地已有官方同步缓存且未满 7 天，直接复用缓存，不抢占宏观数据的中转服务器通道
-        const lastCalSync = Number(localStorage.getItem('market_cache_time_v29') || 0);
-        const hasCache = !!localStorage.getItem('market_cache_v29');
+        const lastCalSync = Number(localStorage.getItem('market_cache_time_v30') || 0);
+        const hasCache = !!localStorage.getItem('market_cache_v30');
         if (!forceSync && hasCache && (Date.now() - lastCalSync < 7 * 24 * 3600 * 1000)) {
             const syncDateStr = new Date(lastCalSync).toLocaleDateString('zh-CN');
             syncStatus.innerHTML = `已加载日历缓存 (${syncDateStr}) <span onclick="sync(true)" style="color:var(--apple-blue);cursor:pointer;margin-left:4px;">[刷新]</span>`;
@@ -827,7 +848,6 @@
             let fetchSuccess = false;
             let icsText = "";
 
-            // 去掉必败的直连请求和已失效的 corsproxy.io，复用有效的中转站
             const fetchUrls = [
                 `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
                 `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
@@ -856,8 +876,8 @@
         if (anyOk) {
             const st = {};
             Object.keys(holidayMaps).forEach(k => st[k] = Object.fromEntries(holidayMaps[k]));
-            localStorage.setItem('market_cache_v29', JSON.stringify(st));
-            localStorage.setItem('market_cache_time_v29', String(Date.now()));
+            localStorage.setItem('market_cache_v30', JSON.stringify(st));
+            localStorage.setItem('market_cache_time_v30', String(Date.now()));
             syncStatus.innerHTML = `云端同步成功 (${new Date().toLocaleTimeString()})`;
         } else {
             syncStatus.innerHTML = `使用本地日历数据 <span onclick="sync(true)" style="color:var(--apple-blue);cursor:pointer;margin-left:4px;">[重试]</span>`;
@@ -926,10 +946,11 @@
     function addTag(p, n, o, c, d, r, isHalf) {
         const t = document.createElement('div');
         t.className = `market-tag ${o ? c : 'tag-closed'}`;
-        t.textContent = `${n}${o ? (isHalf ? '半日' : '开盘') : '休市'}`;
+        t.textContent = `${n}${o ? (isHalf ? '半天开盘' : '开盘') : '休市'}`;
         if (!o || isHalf) {
+            t.style.cursor = 'pointer';
+            t.onclick = (e) => { e.stopPropagation(); openModal(`${n} ${d}`, r); };
             const i = document.createElement('span'); i.className = 'info-icon'; i.textContent = '?';
-            i.onclick = (e) => { e.stopPropagation(); openModal(`${n} ${d}`, r); };
             t.appendChild(i);
         }
         p.appendChild(t);
