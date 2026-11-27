@@ -653,16 +653,16 @@
     // 核心地基数据（包含27年预测数据打底）
     const BACKUP = {
         a: { 
-            "2026-01-01": { type: 'HOLIDAY', reason: "元旦" },
-            "2026-02-17": { type: 'HOLIDAY', reason: "春节" }, "2026-02-18": { type: 'HOLIDAY', reason: "春节" }, "2026-02-19": { type: 'HOLIDAY', reason: "春节" }, "2026-02-20": { type: 'HOLIDAY', reason: "春节" }, "2026-02-23": { type: 'HOLIDAY', reason: "春节" }, "2026-02-24": { type: 'HOLIDAY', reason: "春节" },
+            "2026-01-01": { type: 'HOLIDAY', reason: "元旦" }, "2026-01-02": { type: 'HOLIDAY', reason: "元旦假期" },
+            "2026-02-16": { type: 'HOLIDAY', reason: "春节(除夕)" }, "2026-02-17": { type: 'HOLIDAY', reason: "春节" }, "2026-02-18": { type: 'HOLIDAY', reason: "春节" }, "2026-02-19": { type: 'HOLIDAY', reason: "春节" }, "2026-02-20": { type: 'HOLIDAY', reason: "春节" }, "2026-02-23": { type: 'HOLIDAY', reason: "春节" },
             "2026-04-06": { type: 'HOLIDAY', reason: "清明补休" },
             "2026-05-01": { type: 'HOLIDAY', reason: "劳动节" }, "2026-05-04": { type: 'HOLIDAY', reason: "劳动节假期" }, "2026-05-05": { type: 'HOLIDAY', reason: "劳动节假期" },
             "2026-06-19": { type: 'HOLIDAY', reason: "端午节" },
             "2026-09-25": { type: 'HOLIDAY', reason: "中秋节假期" }, 
             "2026-10-01": { type: 'HOLIDAY', reason: "国庆节" }, "2026-10-02": { type: 'HOLIDAY', reason: "国庆假期" }, "2026-10-05": { type: 'HOLIDAY', reason: "国庆假期" }, "2026-10-06": { type: 'HOLIDAY', reason: "国庆假期" }, "2026-10-07": { type: 'HOLIDAY', reason: "国庆假期" },
-            // 2027 年A股预测补充 (一旦在线ICS更新，会自动覆盖这些数据)
+            // 2027 年A股官方放假安排（按国务院通知，不含周末）
             "2027-01-01": { type: 'HOLIDAY', reason: "元旦" },
-            "2027-02-08": { type: 'HOLIDAY', reason: "春节" }, "2027-02-09": { type: 'HOLIDAY', reason: "春节" }, "2027-02-10": { type: 'HOLIDAY', reason: "春节" }, "2027-02-11": { type: 'HOLIDAY', reason: "春节" }, "2027-02-12": { type: 'HOLIDAY', reason: "春节" },
+            "2027-02-05": { type: 'HOLIDAY', reason: "春节(除夕)" }, "2027-02-08": { type: 'HOLIDAY', reason: "春节" }, "2027-02-09": { type: 'HOLIDAY', reason: "春节" }, "2027-02-10": { type: 'HOLIDAY', reason: "春节" }, "2027-02-11": { type: 'HOLIDAY', reason: "春节" }, "2027-02-12": { type: 'HOLIDAY', reason: "春节" },
             "2027-04-05": { type: 'HOLIDAY', reason: "清明节" },
             "2027-05-03": { type: 'HOLIDAY', reason: "劳动节" }, "2027-05-04": { type: 'HOLIDAY', reason: "劳动节" }, "2027-05-05": { type: 'HOLIDAY', reason: "劳动节" },
             "2027-06-09": { type: 'HOLIDAY', reason: "端午节" },
@@ -792,8 +792,8 @@
             Object.entries(BACKUP[m]).forEach(([d, obj]) => holidayMaps[m].set(d, { ...obj, source: 'backup' }));
         });
         try {
-            // 升级为 v30，自动弃用旧的错误休市缓存
-            const cached = localStorage.getItem('market_cache_v30');
+            // 升级为 v31，自动弃用旧的错误休市缓存
+            const cached = localStorage.getItem('market_cache_v31');
             if (cached) {
                 const r = JSON.parse(cached);
                 Object.keys(r).forEach(m => {
@@ -815,8 +815,8 @@
                 const dateKey = `${dMatch[1].slice(0,4)}-${dMatch[1].slice(4,6)}-${dMatch[1].slice(6,8)}`;
                 const summary = sMatch[1].trim();
                 if (market === 'a') {
+                    // A股周末调休补班一律休市，直接忽略
                     if (summary.includes("上班") || summary.includes("工作日") || summary.includes("补班")) {
-                        data.set(dateKey, { type: 'WORK', reason: summary, source: 'sync' });
                         return;
                     }
                     if (CN_HOLIDAY_WHITELIST.some(kw => summary.includes(kw))) {
@@ -849,8 +849,8 @@
     }
 
     async function sync(forceSync = false) {
-        const lastCalSync = Number(localStorage.getItem('market_cache_time_v30') || 0);
-        const hasCache = !!localStorage.getItem('market_cache_v30');
+        const lastCalSync = Number(localStorage.getItem('market_cache_time_v31') || 0);
+        const hasCache = !!localStorage.getItem('market_cache_v31');
         if (!forceSync && hasCache && (Date.now() - lastCalSync < 7 * 24 * 3600 * 1000)) {
             const syncDateStr = new Date(lastCalSync).toLocaleDateString('zh-CN');
             syncStatus.innerHTML = `已加载日历缓存 (${syncDateStr}) <span onclick="sync(true)" style="color:var(--apple-blue);cursor:pointer;margin-left:4px;">[刷新]</span>`;
@@ -897,8 +897,8 @@
         if (anyOk) {
             const st = {};
             Object.keys(holidayMaps).forEach(k => st[k] = Object.fromEntries(holidayMaps[k]));
-            localStorage.setItem('market_cache_v30', JSON.stringify(st));
-            localStorage.setItem('market_cache_time_v30', String(Date.now()));
+            localStorage.setItem('market_cache_v31', JSON.stringify(st));
+            localStorage.setItem('market_cache_time_v31', String(Date.now()));
             syncStatus.innerHTML = `云端同步成功 (${new Date().toLocaleTimeString()})`;
         } else {
             syncStatus.innerHTML = `使用本地日历数据 <span onclick="sync(true)" style="color:var(--apple-blue);cursor:pointer;margin-left:4px;">[重试]</span>`;
